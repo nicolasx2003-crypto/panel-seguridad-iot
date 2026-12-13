@@ -1,209 +1,607 @@
 <!DOCTYPE html>
-<html lang="en">
-
+<html lang="es">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="apple-mobile-web-app-capable" content="yes">
-  <title>Arduino IDE</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#121212">
+  <title>Seguridad IoT - Panel Móvil</title>
+  <style>
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background-color: #121212;
+      color: #f0f0f0;
+      margin: 0;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      min-height: 100vh;
+    }
+    .container {
+      width: 100%;
+      max-width: 560px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* --- ENCABEZADO Y CONEXIÓN --- */
+    .header {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    h1 { margin: 0; font-size: 1.35rem; text-align: center; }
+    h2 { margin: 0 0 12px 0; font-size: 1.05rem; color: #ccc; }
+
+    .top-bar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      width: 100%;
+    }
+    .status-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background-color: #1e1e1e;
+      border: 1px solid #333;
+      padding: 8px 14px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background-color: #888; }
+    .dot.ok { background-color: #2ea043; box-shadow: 0 0 8px #2ea043; }
+    .dot.err { background-color: #e63946; box-shadow: 0 0 8px #e63946; }
+
+    /* --- BANNER DE NIVEL DE ALERTA --- */
+    .alert-banner {
+      border-radius: 14px;
+      padding: 16px;
+      text-align: center;
+      border: 2px solid #2ea043;
+      background-color: #132a13;
+      color: #7ae582;
+      transition: all 0.25s ease;
+    }
+    .alert-title { font-size: 1.15rem; font-weight: 800; letter-spacing: 0.4px; }
+    .alert-desc { font-size: 0.88rem; margin-top: 4px; opacity: 0.9; }
+
+    .alert-banner.media {
+      border-color: #f59e0b;
+      background-color: #332205;
+      color: #fcd34d;
+    }
+    .alert-banner.intruso {
+      border-color: #ef4444;
+      background-color: #450a0a;
+      color: #fca5a5;
+      animation: pulsoAlerta 1s infinite alternate;
+    }
+    @keyframes pulsoAlerta {
+      from { box-shadow: 0 0 6px rgba(239, 68, 68, 0.4); }
+      to   { box-shadow: 0 0 22px rgba(239, 68, 68, 0.95); }
+    }
+
+    /* --- TARJETAS DE ACTUADORES --- */
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    @media (max-width: 380px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background-color: #1e1e1e;
+      border: 2px solid #333;
+      border-radius: 14px;
+      padding: 16px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.25s ease;
+    }
+    .indicador {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background-color: #3a3a3a;
+      box-shadow: inset 0 0 8px rgba(0,0,0,0.6);
+      transition: all 0.25s ease;
+    }
+    .titulo { font-size: 0.98rem; font-weight: 600; }
+    .estado { font-size: 0.85rem; color: #aaa; font-weight: bold; }
+
+    .card.luz-on { border-color: #f5c518; background-color: #292514; }
+    .card.luz-on .indicador { background-color: #ffd60a; box-shadow: 0 0 20px #ffd60a; }
+    .card.luz-on .estado { color: #ffd60a; }
+
+    .card.buzzer-on { border-color: #e63946; background-color: #2b1416; }
+    .card.buzzer-on .indicador { background-color: #ff4d5a; box-shadow: 0 0 20px #ff4d5a; }
+    .card.buzzer-on .estado { color: #ff4d5a; }
+
+    /* --- PANELES GENERALES --- */
+    .panel {
+      background-color: #1e1e1e;
+      border: 2px solid #333;
+      border-radius: 14px;
+      padding: 16px;
+      text-align: center;
+    }
+    .cam-frame {
+      width: 100%;
+      min-height: 210px;
+      background-color: #0d0d0d;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      margin-bottom: 10px;
+    }
+    .cam-frame img { width: 100%; height: auto; display: block; }
+    .placeholder { color: #666; font-size: 0.9rem; padding: 20px; }
+
+    .alerta-cam {
+      display: none;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 10px;
+      text-align: left;
+      line-height: 1.4;
+    }
+    .alerta-cam.info { display: block; background-color: #1d2d44; border: 1px solid #3e5c76; color: #90e0ef; }
+    .alerta-cam.ok   { display: block; background-color: #132a13; border: 1px solid #2ea043; color: #7ae582; }
+    .alerta-cam.err  { display: block; background-color: #3a1216; border: 1px solid #e63946; color: #ff8fa3; }
+
+    /* --- BOTONES TÁCTILES --- */
+    .botones {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 12px 16px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: #fff;
+      min-height: 46px;
+      flex: 1 1 140px;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    button:active { transform: scale(0.98); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+
+    .btn-foto    { background-color: #2ea043; }
+    .btn-refresh { background-color: #1f6feb; }
+    .btn-notif   { background-color: #4f46e5; padding: 8px 14px; min-height: 36px; font-size: 0.82rem; flex: 0 1 auto; border-radius: 999px; }
+    .btn-notif.activo { background-color: #15803d; }
+    .btn-buzzer  { background-color: #dc2626; width: 100%; margin-top: 4px; min-height: 42px; font-size: 0.85rem; }
+    .btn-buzzer.apagar { background-color: #52525b; }
+    .btn-clear   { background-color: #333; padding: 6px 12px; min-height: 32px; font-size: 0.78rem; flex: 0 0 auto; }
+
+    .meta { font-size: 0.78rem; color: #888; text-align: center; }
+
+    /* --- CONSOLA REMOTA --- */
+    .log-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .log-header h2 { margin: 0; text-align: left; }
+    #consola {
+      background-color: #0b0b0b;
+      border: 1px solid #2c2c2c;
+      border-radius: 8px;
+      height: 150px;
+      overflow-y: auto;
+      padding: 10px;
+      text-align: left;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      line-height: 1.45;
+    }
+    .log-line { margin-bottom: 3px; word-break: break-word; }
+    .log-time { color: #666; margin-right: 6px; }
+    .log-ok   { color: #7ae582; }
+    .log-warn { color: #ffd60a; }
+    .log-err  { color: #ff6b6b; }
+    .log-info { color: #ccc; }
+  </style>
 </head>
-
 <body>
-    <div class="theia-preload"><head>
-    <style>
-        /* The colors are hard-coded and based on the `editor.background` and `editor.foreground` values from `./arduino-ide-extension/src/browser/data/default.color-theme.json` */
-        @media (prefers-color-scheme: light) {
-            html {
-                background: #ffffff;
-            }
-        }
 
-        /* The colors are hard-coded and based on the `editor.background` and `editor.foreground` values from `./arduino-ide-extension/src/browser/data/dark.color-theme.json` */
-        @media (prefers-color-scheme: dark) {
-            html {
-                background: #1f272a;
-            }
-        }
-
-        .theia-preload {
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-
-            /* Above styles copied from https://github.com/eclipse-theia/theia/blob/5aeef6c0c683b4e91713ab736957e6655b486adc/packages/core/src/browser/style/index.css#L147-L161 */
-            /* Otherwise, there is a flickering when Theia's CSS loads. */
-
-            background-image: none;
-        }
-
-        .theia-preload::after {
-            /* remove default loading animation */
-            content: none;
-        }
-
-        .spinner-container {
-            display: flex;
-            flex-direction: center;
-            align-self: center;
-            justify-content: center;
-            height: 100vh;
-            width: 100vw;
-        }
-
-        .custom-spinner {
-            align-self: center;
-        }
-
-        .custom-spinner svg {
-            width: 16vw;
-            height: 16vh;
-            animation-delay: 0;
-            animation-duration: 2s;
-            animation-iteration-count: infinite;
-            animation-name: preload-spinner;
-            animation-timing-function: ease;
-        }
-
-        @keyframes preload-spinner {
-            0% {
-                transform: scale(1);
-            }
-
-            50% {
-                transform: scale(0.8);
-            }
-
-            100% {
-                transform: scale(1);
-            }
-        }
-    </style>
-</head>
-
-<body>
-    <div class="spinner-container">
-        <div class="custom-spinner">
-            <svg
-                id="spinner"
-                xmlns="http://www.w3.org/2000/svg"
-                width="2499"
-                height="2500"
-                viewBox="0 0 1372.201 1372.684"
-            >
-                <path
-                    fill="#00979D"
-                    stroke="#81C9CB"
-                    stroke-width=".932"
-                    stroke-miterlimit="10"
-                    d="M1371.701 686.024c0 378.658-306.972 685.605-685.549 685.605C307.451 1371.629.5 1064.682.5 686.024.5 307.455 307.451.483 686.152.483c378.594.001 685.549 306.972 685.549 685.541z"
-                />
-                <linearGradient
-                    id="a"
-                    gradientUnits="userSpaceOnUse"
-                    x1="-16.3"
-                    y1="16.071"
-                    x2="1354.901"
-                    y2="16.071"
-                    gradientTransform="matrix(1 0 0 -1 16.8 702.696)"
-                >
-                    <stop offset=".117" stop-color="#fff" stop-opacity="0" />
-                    <stop
-                        offset=".252"
-                        stop-color="#c0d1d3"
-                        stop-opacity=".153"
-                    />
-                    <stop
-                        offset=".387"
-                        stop-color="#91b3b7"
-                        stop-opacity=".306"
-                    />
-                    <stop
-                        offset=".52"
-                        stop-color="#6d9fa3"
-                        stop-opacity=".457"
-                    />
-                    <stop
-                        offset=".65"
-                        stop-color="#4d9195"
-                        stop-opacity=".604"
-                    />
-                    <stop
-                        offset=".776"
-                        stop-color="#30888b"
-                        stop-opacity=".746"
-                    />
-                    <stop
-                        offset=".895"
-                        stop-color="#148386"
-                        stop-opacity=".881"
-                    />
-                    <stop offset="1" stop-color="#008184" />
-                </linearGradient>
-                <linearGradient
-                    id="b"
-                    gradientUnits="userSpaceOnUse"
-                    x1="-16.8"
-                    y1="16.071"
-                    x2="1355.401"
-                    y2="16.071"
-                    gradientTransform="matrix(1 0 0 -1 16.8 702.696)"
-                >
-                    <stop offset="0" stop-color="#fff" stop-opacity="0" />
-                    <stop
-                        offset=".153"
-                        stop-color="#c0d1d3"
-                        stop-opacity=".153"
-                    />
-                    <stop
-                        offset=".306"
-                        stop-color="#91b3b7"
-                        stop-opacity=".306"
-                    />
-                    <stop
-                        offset=".457"
-                        stop-color="#6d9fa3"
-                        stop-opacity=".457"
-                    />
-                    <stop
-                        offset=".604"
-                        stop-color="#4d9195"
-                        stop-opacity=".604"
-                    />
-                    <stop
-                        offset=".746"
-                        stop-color="#30888b"
-                        stop-opacity=".746"
-                    />
-                    <stop
-                        offset=".881"
-                        stop-color="#148386"
-                        stop-opacity=".881"
-                    />
-                    <stop offset="1" stop-color="#008184" />
-                </linearGradient>
-                <path
-                    opacity=".5"
-                    fill="url(#a)"
-                    stroke="url(#b)"
-                    stroke-miterlimit="10"
-                    d="M1371.701 686.595c0 378.65-306.972 685.606-685.549 685.606C307.451 1372.201.5 1065.23.5 686.595.5 308.019 307.451 1.048 686.152 1.048c378.594.016 685.549 306.97 685.549 685.547z"
-                />
-                <g fill="#FFF">
-                    <path
-                        d="M947.959 931.196c-12.909 0-26.127-.929-39.127-2.864-108.978-15.554-181.848-93.822-222.665-153.989-40.946 60.166-113.811 138.512-222.74 154.045a275.864 275.864 0 0 1-39.133 2.785c-67.753 0-131.358-25.217-179.201-71.003-48.299-46.165-74.951-108.114-74.951-174.171 0-66.14 26.651-128.004 75.021-174.253 47.797-45.793 111.449-70.936 179.231-70.936 12.918 0 26.067.928 39.023 2.783 108.932 15.535 181.794 93.813 222.743 153.99 40.825-60.177 113.689-138.432 222.658-153.99 13-1.863 26.148-2.783 39.066-2.783 67.753 0 131.401 25.208 179.197 70.936 48.345 46.249 74.937 108.113 74.937 174.253 0 66.057-26.524 128.006-74.868 174.171-47.881 45.785-111.434 71.026-179.191 71.026M734.42 686.024c21.283 40.534 84.067 141.676 186.692 156.375 8.984 1.236 18.028 1.923 26.839 1.923 92.185 0 167.225-71.002 167.225-158.322s-75.023-158.321-167.291-158.321c-8.812 0-17.853.629-26.753 1.921-102.644 14.664-165.428 115.806-186.712 156.424M424.393 527.702c-92.308 0-167.36 70.998-167.36 158.321 0 87.305 75.021 158.322 167.245 158.322 8.852 0 17.897-.688 26.879-1.922 102.629-14.697 165.394-115.783 186.689-156.375-21.237-40.535-84.061-141.761-186.689-156.376-8.877-1.341-17.945-1.97-26.764-1.97"
-                    />
-                    <path
-                        d="M354.37 662.051h152.625v49.181H354.37zM1016.484 662.051h-51.671v-51.747h-49.348v51.747h-51.648v49.181h51.648v51.737h49.348v-51.737h51.671z"
-                    />
-                </g>
-            </svg>
+  <div class="container">
+    <div class="header">
+      <h1>Panel de Seguridad IoT</h1>
+      <div class="top-bar">
+        <div class="status-bar">
+          <div id="dotConexion" class="dot"></div>
+          <span id="txtConexion">Conectando...</span>
         </div>
+        <button id="btnNotif" class="btn-notif" onclick="activarNotificaciones()">Activar alertas</button>
+      </div>
     </div>
-</body>
-</div>
-    <script type="text/javascript" src="./bundle.js" charset="utf-8"></script>
-</body>
 
+    <!-- NIVEL DE ALERTA -->
+    <div id="bannerAlerta" class="alert-banner">
+      <div id="tituloAlerta" class="alert-title">NIVEL NORMAL</div>
+      <div id="descAlerta" class="alert-desc">Sin movimiento detectado en los sensores PIR.</div>
+    </div>
+
+    <!-- ACTUADORES -->
+    <div class="grid">
+      <div id="cardLuz" class="card">
+        <div class="indicador"></div>
+        <div class="titulo">Foco 220V (Relé)</div>
+        <div id="txtLuz" class="estado">APAGADO</div>
+      </div>
+
+      <div id="cardBuzzer" class="card">
+        <div class="indicador"></div>
+        <div class="titulo">Buzzer (Alarma)</div>
+        <div id="txtBuzzer" class="estado">BLOQUEADO</div>
+        <button id="btnBuzzer" class="btn-buzzer" onclick="alternarBuzzer()" disabled>
+          Requiere PIR Bajo
+        </button>
+      </div>
+    </div>
+    <div id="metaActuadores" class="meta">Esperando datos del Arduino...</div>
+
+    <!-- CÁMARA ESP32-CAM -->
+    <div class="panel">
+      <h2>Cámara ESP32-CAM</h2>
+      <div id="alertaCam" class="alerta-cam"></div>
+      <div class="cam-frame">
+        <img id="fotoCam" alt="Última captura ESP32-CAM" style="display:none;">
+        <span id="sinFoto" class="placeholder">Esperando imagen desde Firebase...</span>
+      </div>
+      <div id="metaFoto" class="meta">Sin capturas recibidas en esta sesión</div>
+      <div class="botones">
+        <button id="btnTomarFoto" class="btn-foto" onclick="pedirFoto()">Tomar foto ahora</button>
+        <button class="btn-refresh" onclick="cargarFoto(true)">Actualizar foto</button>
+      </div>
+    </div>
+
+    <!-- CONSOLA REMOTA -->
+    <div class="panel">
+      <div class="log-header">
+        <h2>Consola Remota</h2>
+        <button class="btn-clear" onclick="limpiarConsola()">Limpiar</button>
+      </div>
+      <div id="consola"></div>
+    </div>
+  </div>
+
+  <script>
+    const BASE_URL        = "https://proyecto-seguridad-iot-patio-default-rtdb.firebaseio.com/sistemaSeguridad";
+    const URL_ACTUADORES  = BASE_URL + "/estado/actuadores.json";
+    const URL_FOTO        = BASE_URL + "/estado/ultimaFoto.json";
+    const URL_ORDEN_FOTO  = BASE_URL + "/controles/tomarFoto.json";
+    const URL_CMD_BUZZER  = BASE_URL + "/controles/buzzer.json";
+
+    const TIMEOUT_FOTO_MS = 15000;
+
+    let ultimaImagenRecibida = "";
+    let luzPrevia            = null;
+    let buzzerPrevio         = null;
+    let pirsPrevio           = 0;
+    let buzzerHabilitado     = false;
+    let buzzerEncendido      = false;
+    let conexionOk           = null;
+
+    let alertasActivas       = false;
+    let audioCtx             = null;
+
+    let esperandoFoto        = false;
+    let fotoAlSolicitar      = "";
+    let timeoutFotoId        = null;
+
+    // --- CONSOLA Y UTILIDADES ---
+    function log(mensaje, tipo = "info") {
+      const consola = document.getElementById("consola");
+      const hora = new Date().toLocaleTimeString();
+      const linea = document.createElement("div");
+      linea.className = "log-line";
+      linea.innerHTML = `<span class="log-time">[${hora}]</span><span class="log-${tipo}">${mensaje}</span>`;
+      consola.appendChild(linea);
+      consola.scrollTop = consola.scrollHeight;
+    }
+
+    function limpiarConsola() {
+      document.getElementById("consola").innerHTML = "";
+      log("Consola limpiada.", "info");
+    }
+
+    function mostrarAlertaCam(mensaje, tipo) {
+      const box = document.getElementById("alertaCam");
+      if (!mensaje) { box.className = "alerta-cam"; box.textContent = ""; return; }
+      box.className = "alerta-cam " + tipo;
+      box.textContent = mensaje;
+    }
+
+    function actualizarEstadoConexion(ok, detalle = "") {
+      const dot = document.getElementById("dotConexion");
+      const txt = document.getElementById("txtConexion");
+      if (ok) {
+        dot.className = "dot ok";
+        txt.textContent = "Firebase OK";
+        if (conexionOk === false) log("Conexión con Firebase restablecida.", "ok");
+        conexionOk = true;
+      } else {
+        dot.className = "dot err";
+        txt.textContent = "Sin conexión";
+        if (conexionOk !== false) log("Fallo de conexión: " + detalle, "err");
+        conexionOk = false;
+      }
+    }
+
+    // --- NOTIFICACIONES, SONIDO Y VIBRACIÓN ---
+    async function activarNotificaciones() {
+      alertasActivas = true;
+      const btn = document.getElementById("btnNotif");
+      btn.textContent = "Alertas activas";
+      btn.classList.add("activo");
+
+      // Desbloquear audio en navegadores móviles tras toque del usuario
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) audioCtx = new AudioContextClass();
+      }
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+
+      if ("Notification" in window && Notification.permission === "default") {
+        try {
+          await Notification.requestPermission();
+        } catch (e) {}
+      }
+      log("Alertas de sonido/vibración activadas en este dispositivo.", "ok");
+    }
+
+    function emitirSonido(esIntruso) {
+      if (!alertasActivas || !audioCtx) return;
+      try {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = esIntruso ? "sawtooth" : "sine";
+        osc.frequency.value = esIntruso ? 880 : 520;
+        gain.gain.value = 0.15;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + (esIntruso ? 0.5 : 0.2));
+      } catch (e) {}
+    }
+
+    function dispararNotificacion(nivel) {
+      if (!alertasActivas) return;
+
+      const esIntruso = (nivel >= 2);
+      const titulo = esIntruso ? "¡ALERTA DE INTRUSO!" : "Alerta Media de Movimiento";
+      const cuerpo = esIntruso
+        ? "Ambos sensores PIR activos. Revisa la cámara ahora."
+        : "Se detectó movimiento en un sensor PIR.";
+
+      emitirSonido(esIntruso);
+      if (navigator.vibrate) {
+        navigator.vibrate(esIntruso ? [300, 100, 300, 100, 400] : [200]);
+      }
+
+      if ("Notification" in window && Notification.permission === "granted") {
+        try {
+          new Notification(titulo, { body: cuerpo });
+        } catch (e) {}
+      }
+    }
+
+    // --- 1. ACTUALIZAR ESTADO DE SENSORES Y ACTUADORES ---
+    async function actualizarActuadores() {
+      try {
+        const resp = await fetch(URL_ACTUADORES, { cache: "no-store" });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const data = await resp.json();
+
+        actualizarEstadoConexion(true);
+        if (!data) return;
+
+        const pirs = Number(data.pirsActivos || 0);
+        buzzerHabilitado = !!data.buzzerHabilitado;
+        buzzerEncendido  = !!data.buzzer;
+
+        // Actualizar Banner de Nivel de Alerta
+        const banner = document.getElementById("bannerAlerta");
+        const titA   = document.getElementById("tituloAlerta");
+        const descA  = document.getElementById("descAlerta");
+
+        if (pirs >= 2) {
+          banner.className = "alert-banner intruso";
+          titA.textContent = "¡ALERTA DE INTRUSO!";
+          descA.textContent = "Ambos sensores PIR activos. Revisa la cámara de inmediato.";
+        } else if (pirs === 1) {
+          banner.className = "alert-banner media";
+          titA.textContent = "ALERTA MEDIA";
+          descA.textContent = "Movimiento detectado en 1 sensor PIR.";
+        } else {
+          banner.className = "alert-banner";
+          titA.textContent = "NIVEL NORMAL";
+          descA.textContent = "Sin movimiento detectado en los sensores PIR.";
+        }
+
+        // Notificar solo cuando sube el nivel de alerta
+        if (pirs > pirsPrevio) {
+          log(pirs >= 2 ? "¡ALERTA INTRUSO! 2 sensores PIR activos." : "Alerta Media: 1 sensor PIR activo.", pirs >= 2 ? "err" : "warn");
+          dispararNotificacion(pirs);
+        }
+        pirsPrevio = pirs;
+
+        // Tarjeta Foco 220V
+        if (luzPrevia !== null && data.luz !== luzPrevia) {
+          log("Foco 220V: " + (data.luz ? "ENCENDIDO" : "APAGADO"), data.luz ? "warn" : "info");
+        }
+        luzPrevia = data.luz;
+        document.getElementById("cardLuz").classList.toggle("luz-on", !!data.luz);
+        document.getElementById("txtLuz").textContent = data.luz ? "ENCENDIDO" : "APAGADO";
+
+        // Tarjeta y Botón del Buzzer
+        if (buzzerPrevio !== null && buzzerEncendido !== buzzerPrevio) {
+          log("Buzzer: " + (buzzerEncendido ? "SONANDO" : "APAGADO"), buzzerEncendido ? "err" : "info");
+        }
+        buzzerPrevio = buzzerEncendido;
+
+        const cardBuz = document.getElementById("cardBuzzer");
+        const txtBuz  = document.getElementById("txtBuzzer");
+        const btnBuz  = document.getElementById("btnBuzzer");
+
+        cardBuz.classList.toggle("buzzer-on", buzzerEncendido);
+        if (!buzzerHabilitado) {
+          txtBuz.textContent = "BLOQUEADO";
+          btnBuz.disabled = true;
+          btnBuz.className = "btn-buzzer";
+          btnBuz.textContent = "Requiere PIR Bajo";
+        } else {
+          btnBuz.disabled = false;
+          if (buzzerEncendido) {
+            txtBuz.textContent = "SONANDO";
+            btnBuz.className = "btn-buzzer apagar";
+            btnBuz.textContent = "Apagar Buzzer";
+          } else {
+            txtBuz.textContent = "HABILITADO";
+            btnBuz.className = "btn-buzzer";
+            btnBuz.textContent = "Activar Buzzer";
+          }
+        }
+
+        document.getElementById("metaActuadores").textContent =
+          "Última lectura: " + new Date().toLocaleTimeString();
+      } catch (err) {
+        actualizarEstadoConexion(false, err.message);
+      }
+    }
+
+    // --- 2. CONTROL REMOTO DEL BUZZER ---
+    async function alternarBuzzer() {
+      if (!buzzerHabilitado) return;
+      const nuevoEstado = !buzzerEncendido;
+      const btn = document.getElementById("btnBuzzer");
+      btn.disabled = true;
+      btn.textContent = "Enviando...";
+
+      try {
+        const resp = await fetch(URL_CMD_BUZZER, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: nuevoEstado ? "true" : "false"
+        });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        log("Orden enviada al buzzer: " + (nuevoEstado ? "ENCENDER" : "APAGAR"), "warn");
+      } catch (err) {
+        log("Error al enviar orden al buzzer: " + err.message, "err");
+        btn.disabled = false;
+      }
+    }
+
+    // --- 3. CARGAR Y SOLICITAR FOTO ---
+    async function cargarFoto(forzarAviso = false) {
+      try {
+        const resp = await fetch(URL_FOTO, { cache: "no-store" });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const data = await resp.json();
+
+        if (typeof data === "string" && data.startsWith("data:image")) {
+          const esImagenNueva = (data !== ultimaImagenRecibida);
+          if (esImagenNueva || forzarAviso) {
+            ultimaImagenRecibida = data;
+            const img = document.getElementById("fotoCam");
+            img.src = data;
+            img.style.display = "block";
+            document.getElementById("sinFoto").style.display = "none";
+            document.getElementById("metaFoto").textContent =
+              "Última foto: " + new Date().toLocaleTimeString();
+
+            if (esperandoFoto && data !== fotoAlSolicitar) {
+              clearTimeout(timeoutFotoId);
+              esperandoFoto = false;
+              document.getElementById("btnTomarFoto").disabled = false;
+              mostrarAlertaCam("Foto recibida correctamente.", "ok");
+              log("Nueva foto recibida desde ESP32-CAM.", "ok");
+            } else if (esImagenNueva && !forzarAviso) {
+              log("Nueva foto detectada en Firebase (disparo PIR Bajo).", "ok");
+            }
+          }
+        } else if (forzarAviso) {
+          mostrarAlertaCam("No hay ninguna imagen guardada en Firebase todavía.", "info");
+        }
+      } catch (err) {
+        if (forzarAviso) mostrarAlertaCam("Error al descargar foto (" + err.message + ").", "err");
+      }
+    }
+
+    async function pedirFoto() {
+      const btn = document.getElementById("btnTomarFoto");
+      btn.disabled = true;
+      esperandoFoto = true;
+      fotoAlSolicitar = ultimaImagenRecibida;
+
+      mostrarAlertaCam("Orden enviada. Esperando ESP32-CAM (máx. 15s)...", "info");
+      log("Solicitando foto manual a Firebase...", "info");
+
+      try {
+        const resp = await fetch(URL_ORDEN_FOTO, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: "true"
+        });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+      } catch (err) {
+        esperandoFoto = false;
+        btn.disabled = false;
+        mostrarAlertaCam("Error al enviar orden (" + err.message + ").", "err");
+        return;
+      }
+
+      clearTimeout(timeoutFotoId);
+      timeoutFotoId = setTimeout(async () => {
+        if (!esperandoFoto) return;
+        esperandoFoto = false;
+        btn.disabled = false;
+
+        try {
+          const check = await fetch(URL_ORDEN_FOTO, { cache: "no-store" });
+          const ordenPendiente = await check.json();
+          const msg = ordenPendiente === true
+            ? "Timeout 15s: La ESP32-CAM no leyó la orden (sin Wi-Fi o apagada)."
+            : "Timeout 15s: La ESP32-CAM leyó la orden, pero falló al subir la foto.";
+          mostrarAlertaCam(msg, "err");
+          log(msg, "err");
+        } catch (e) {
+          mostrarAlertaCam("Timeout 15s: Sin respuesta de la cámara.", "err");
+        }
+      }, TIMEOUT_FOTO_MS);
+    }
+
+    // --- ARRANQUE ---
+    log("Panel móvil iniciado.", "info");
+    actualizarActuadores();
+    cargarFoto(true);
+    setInterval(actualizarActuadores, 1500);
+    setInterval(() => cargarFoto(false), 2000);
+  </script>
+
+</body>
 </html>
