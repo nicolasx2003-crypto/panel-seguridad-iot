@@ -1,0 +1,338 @@
+// =========================================================================
+// ARDUINO UNO R4 WIFI - VERSIÓN UNIFICADA FINAL
+// - Foco 220V: Manual (siempre) o Automático (PIR Alto o Bajo > 15s)
+// - Foto + Buzzer: PIR Alto > 15s O Ambos PIR (Alto + Bajo). Solo Bajo = NO foto
+// - Cola alternada: garantiza lectura de Reposo/Foco aunque haya alertas PIR
+// =========================================================================
+
+#include <WiFiS3.h>
+
+// --- CONFIGURACIÓN WI-FI Y FIREBASE ---
+const char* ssid             = "Seba";
+const char* password         = "nicolas2806";
+const char* FIREBASE_HOST    = "proyecto-seguridad-iot-patio-default-rtdb.firebaseio.com";
+const String RUTA_ACTUADORES = "/sistemaSeguridad/estado/actuadores.json";
+const String RUTA_CONTROLES  = "/sistemaSeguridad/controles.json";
+const String RUTA_ORDEN_FOTO = "/sistemaSeguridad/controles/tomarFoto.json";
+const String RUTA_CMD_BUZZER = "/sistemaSeguridad/controles/buzzer.json";
+
+// --- PINES ---
+const byte PIN_PIR_ALTO = 2;
+const byte PIN_PIR_BAJO = 3;
+const byte PIN_RELE     = 4; // Módulo SRD-05VDC-SL-C (Foco 220V)
+const byte PIN_BUZZER   = 5;
+
+const bool RELE_ACTIVO_BAJO = true; // Cambiar a false si tu relé enciende con HIGH
+
+// --- TIEMPOS ---
+const unsigned long TIEMPO_DETECCION_MS   = 15000; // 15 s continuos para foco / PIR Alto
+const unsigned long VENTANA_BUZZER_MS     = 60000; // 60 s habilitado tras evento
+const unsigned long COOLDOWN_FOTO_MS      = 15000; // Mínimo 15 s entre fotos automáticas
+const unsigned long INTERVALO_FIREBASE_MS = 3000;  // 1 operación SSL cada 3 s
+
+unsigned long inicioDeteccionMs  = 0;
+unsigned long inicioPirAltoMs    = 0;
+unsigned long finVentanaBuzzerMs = 0;
+unsigned long ultimaFotoAutoMs   = 0;
+unsigned long ultimoCicloFbMs    = 0;
+
+// --- ESTADOS ---
+bool sistemaActivo    = true,  sistemaAnterior   = true;
+bool luzManual        = false, luzManualAnterior = false;
+bool focoAuto         = false;
+bool focoActual       = false, focoAnterior      = false;
+bool buzzerActual     = false, buzzerAnterior    = false;
+bool buzzerHabilitado = false, buzzerHabAnterior = false;
+bool ambosPrevio      = false;
+bool fotoPorAltoEnviada = false;
+int  pirsActual       = 0,     pirsAnterior      = -1;
+
+// Cola de operaciones Firebase (alterna envíos y lecturas)
+bool pendienteEnviarEstado = true;
+bool pendientePedirFoto    = false;
+bool pendienteApagarCmdBuz = false;
+bool turnoLeerControles    = false;
+
+void escribirRele(bool encender) {
+  if (RELE_ACTIVO_BAJO) {
+    digitalWrite(PIN_RELE, encender ? LOW : HIGH);
+  } else {
+    digitalWrite(PIN_RELE, encender ? HIGH : LOW);
+  }
+}
+
+void solicitarFotoConCooldown(unsigned long ahora, const char* motivo) {
+  if (ahora - ultimaFotoAutoMs >= COOLDOWN_FOTO_MS || ultimaFotoAutoMs == 0) {
+    ultimaFotoAutoMs   = ahora;
+    pendientePedirFoto = true;
+    Serial.print("[FOTO AUTO] ");
+    Serial.println(motivo);
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  pinMode(PIN_PIR_ALTO, INPUT);
+  pinMode(PIN_PIR_BAJO, INPUT);
+  pinMode(PIN_RELE, OUTPUT);
+  pinMode(PIN_BUZZER, OUTPUT);
+
+  escribirRele(false);
+  digitalWrite(PIN_BUZZER, LOW);
+
+  Serial.print("\n[ARDUINO] Conectando a WiFi");
+  WiFi.begin(ssid, password);
+  while (WiFi.status() != WL_CONNECTED) {
+    delay(500);
+    Serial.print(".");
+  }
+
+  Serial.println("\n[ARDUINO] WiFi conectado! IP: " + WiFi.localIP().toString());
+  Serial.println("[ARDUINO] Serial: 'B' buzzer | 'F' foto | 'L' foco manual | 'S' encendido/reposo");
+}
+
+void loop() {
+  unsigned long ahora = millis();
+
+  // 1. Comandos desde Monitor Serial
+  if (Serial.available() > 0) {
+    char c = toupper(Serial.read());
+    if (c == 'F' && sistemaActivo) {
+      pendientePedirFoto = true;
+      Serial.println("\n[SERIAL] Solicitando foto manual...");
+    } else if (c == 'B' && sistemaActivo && buzzerHabilitado) {
+      buzzerActual = !buzzerActual;
+      pendienteEnviarEstado = true;
+      Serial.println(buzzerActual ? "\n[SERIAL] Buzzer ON" : "\n[SERIAL] Buzzer OFF");
+    } else if (c == 'L') {
+      luzManual = !luzManual;
+      pendienteEnviarEstado = true;
+      Serial.println(luzManual ? "\n[SERIAL] Foco Manual ON" : "\n[SERIAL] Foco Manual OFF");
+    } else if (c == 'S') {
+      sistemaActivo = !sistemaActivo;
+      pendienteEnviarEstado = true;
+      Serial.println(sistemaActivo ? "\n[SERIAL] Sistema ENCENDIDO" : "\n[SERIAL] Sistema EN REPOSO");
+    }
+  }
+
+  // 2. Lógica de sensores según estado del sistema
+  if (sistemaActivo) {
+    bool pirAlto = (digitalRead(PIN_PIR_ALTO) == HIGH);
+    bool pirBajo = (digitalRead(PIN_PIR_BAJO) == HIGH);
+    bool ambos   = (pirAlto && pirBajo);
+    pirsActual   = (pirAlto ? 1 : 0) + (pirBajo ? 1 : 0);
+
+    // A) Foco automático tras 15 s de detección continua en cualquiera de los PIR
+    if (pirAlto || pirBajo) {
+      if (inicioDeteccionMs == 0) {
+        inicioDeteccionMs = ahora;
+      } else if (!focoAuto && (ahora - inicioDeteccionMs >= TIEMPO_DETECCION_MS)) {
+        focoAuto = true;
+        Serial.println("[FOCO 220V] 15s cumplidos -> Encendido automatico.");
+      }
+    } else {
+      inicioDeteccionMs = 0;
+      focoAuto = false;
+    }
+
+    // B) Foto y habilitación de buzzer:
+    //    - Si ambos PIR detectan -> Foto inmediata + habilitar buzzer
+    if (ambos) {
+      finVentanaBuzzerMs = ahora + VENTANA_BUZZER_MS;
+      buzzerHabilitado = true;
+      if (!ambosPrevio) {
+        solicitarFotoConCooldown(ahora, "Ambos PIR activos (Intruso).");
+      }
+    }
+    ambosPrevio = ambos;
+
+    //    - Si PIR Alto detecta > 15 s continuos -> Foto + habilitar buzzer
+    if (pirAlto) {
+      if (inicioPirAltoMs == 0) {
+        inicioPirAltoMs = ahora;
+      } else if (!fotoPorAltoEnviada && (ahora - inicioPirAltoMs >= TIEMPO_DETECCION_MS)) {
+        fotoPorAltoEnviada = true;
+        finVentanaBuzzerMs = ahora + VENTANA_BUZZER_MS;
+        buzzerHabilitado   = true;
+        solicitarFotoConCooldown(ahora, "PIR Alto activo por mas de 15s.");
+      }
+    } else {
+      inicioPirAltoMs    = 0;
+      fotoPorAltoEnviada = false;
+    }
+    // (Si solo PIR Bajo detecta, no solicita foto ni habilita buzzer)
+
+    // C) Expiración de ventana del buzzer
+    if (buzzerHabilitado && (long)(ahora - finVentanaBuzzerMs) >= 0) {
+      buzzerHabilitado = false;
+      if (buzzerActual) {
+        buzzerActual = false;
+        pendienteApagarCmdBuz = true;
+      }
+    }
+  } else {
+    // MODO REPOSO: ignorar PIRs y apagar/bloquear alarma
+    pirsActual         = 0;
+    inicioDeteccionMs  = 0;
+    inicioPirAltoMs    = 0;
+    focoAuto           = false;
+    ambosPrevio        = false;
+    fotoPorAltoEnviada = false;
+    buzzerHabilitado   = false;
+    if (buzzerActual) {
+      buzzerActual = false;
+      pendienteApagarCmdBuz = true;
+    }
+  }
+
+  // 3. Aplicar salidas físicas (foco manual funciona siempre)
+  focoActual = luzManual || focoAuto;
+  escribirRele(focoActual);
+  digitalWrite(PIN_BUZZER, buzzerActual ? HIGH : LOW);
+
+  // Detectar cambios de estado
+  if (focoActual != focoAnterior ||
+      buzzerActual != buzzerAnterior ||
+      buzzerHabilitado != buzzerHabAnterior ||
+      pirsActual != pirsAnterior ||
+      sistemaActivo != sistemaAnterior ||
+      luzManual != luzManualAnterior) {
+    focoAnterior      = focoActual;
+    buzzerAnterior    = buzzerActual;
+    buzzerHabAnterior = buzzerHabilitado;
+    pirsAnterior      = pirsActual;
+    sistemaAnterior   = sistemaActivo;
+    luzManualAnterior = luzManual;
+    pendienteEnviarEstado = true;
+  }
+
+  // 4. Cola de Firebase alternada (evita que los PIR bloqueen la lectura de Reposo)
+  if (ahora - ultimoCicloFbMs >= INTERVALO_FIREBASE_MS) {
+    ultimoCicloFbMs = ahora;
+
+    if (turnoLeerControles) {
+      leerControlesFirebase();
+      turnoLeerControles = false;
+    } else {
+      if (pendienteEnviarEstado) {
+        if (enviarEstadoFirebase()) pendienteEnviarEstado = false;
+      } else if (pendientePedirFoto) {
+        if (enviarPutFirebase(RUTA_ORDEN_FOTO, "true", "ORDEN FOTO")) pendientePedirFoto = false;
+      } else if (pendienteApagarCmdBuz) {
+        if (enviarPutFirebase(RUTA_CMD_BUZZER, "false", "RESET CMD BUZZER")) pendienteApagarCmdBuz = false;
+      } else {
+        leerControlesFirebase();
+      }
+      turnoLeerControles = true;
+    }
+  }
+
+  delay(50);
+}
+
+bool enviarEstadoFirebase() {
+  String body = "{\"luz\":";
+  body += (focoActual ? "true" : "false");
+  body += ",\"luzManual\":";
+  body += (luzManual ? "true" : "false");
+  body += ",\"buzzer\":";
+  body += (buzzerActual ? "true" : "false");
+  body += ",\"buzzerHabilitado\":";
+  body += (buzzerHabilitado ? "true" : "false");
+  body += ",\"pirsActivos\":";
+  body += String(pirsActual);
+  body += ",\"sistemaActivo\":";
+  body += (sistemaActivo ? "true" : "false");
+  body += "}";
+  return enviarPutFirebase(RUTA_ACTUADORES, body, "ESTADO");
+}
+
+bool enviarPutFirebase(const String& ruta, const String& body, const char* etiqueta) {
+  if (WiFi.status() != WL_CONNECTED) return false;
+
+  WiFiSSLClient client;
+  if (!client.connect(FIREBASE_HOST, 443)) {
+    Serial.print("[ERROR] Fallo PUT ");
+    Serial.println(etiqueta);
+    return false;
+  }
+
+  client.println("PUT " + ruta + " HTTP/1.1");
+  client.println("Host: " + String(FIREBASE_HOST));
+  client.println("Content-Type: application/json");
+  client.println("Content-Length: " + String(body.length()));
+  client.println("Connection: close");
+  client.println();
+  client.print(body);
+
+  unsigned long t0 = millis();
+  while (client.connected() && !client.available() && millis() - t0 < 3000) {}
+
+  if (client.available()) {
+    String estadoHTTP = client.readStringUntil('\n');
+    estadoHTTP.trim();
+    Serial.print("[FIREBASE ");
+    Serial.print(etiqueta);
+    Serial.println("] " + estadoHTTP);
+  }
+  client.stop();
+  return true;
+}
+
+void leerControlesFirebase() {
+  if (WiFi.status() != WL_CONNECTED) return;
+
+  WiFiSSLClient client;
+  if (!client.connect(FIREBASE_HOST, 443)) return;
+
+  client.println("GET " + RUTA_CONTROLES + " HTTP/1.1");
+  client.println("Host: " + String(FIREBASE_HOST));
+  client.println("Connection: close");
+  client.println();
+
+  unsigned long t0 = millis();
+  while (client.connected() && !client.available()) {
+    if (millis() - t0 > 3500) {
+      client.stop();
+      return;
+    }
+  }
+
+  String cuerpo = "";
+  bool leyendoCuerpo = false;
+  while (client.available()) {
+    String linea = client.readStringUntil('\n');
+    if (linea == "\r") leyendoCuerpo = true;
+    else if (leyendoCuerpo) cuerpo += linea;
+  }
+  client.stop();
+
+  cuerpo.replace(" ", "");
+
+  if (cuerpo.indexOf("\"sistemaActivo\":false") != -1) {
+    if (sistemaActivo) Serial.println("[HTML] Orden -> SISTEMA EN REPOSO");
+    sistemaActivo = false;
+  } else if (cuerpo.indexOf("\"sistemaActivo\":true") != -1) {
+    if (!sistemaActivo) Serial.println("[HTML] Orden -> SISTEMA ENCENDIDO");
+    sistemaActivo = true;
+  }
+
+  if (cuerpo.indexOf("\"luzManual\":true") != -1) {
+    if (!luzManual) Serial.println("[HTML] Orden -> FOCO MANUAL ON");
+    luzManual = true;
+  } else if (cuerpo.indexOf("\"luzManual\":false") != -1) {
+    if (luzManual) Serial.println("[HTML] Orden -> FOCO MANUAL OFF");
+    luzManual = false;
+  }
+
+  if (sistemaActivo && buzzerHabilitado) {
+    if (cuerpo.indexOf("\"buzzer\":true") != -1 && !buzzerActual) {
+      buzzerActual = true;
+      Serial.println("[HTML] Orden -> BUZZER ON");
+    } else if (cuerpo.indexOf("\"buzzer\":false") != -1 && buzzerActual) {
+      buzzerActual = false;
+      Serial.println("[HTML] Orden -> BUZZER OFF");
+    }
+  }
+}
