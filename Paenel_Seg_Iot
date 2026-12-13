@@ -26,14 +26,7 @@
       flex-direction: column;
       gap: 16px;
     }
-
-    /* --- ENCABEZADO Y CONEXIÓN --- */
-    .header {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 10px;
-    }
+    .header { display: flex; flex-direction: column; align-items: center; gap: 10px; }
     h1 { margin: 0; font-size: 1.35rem; text-align: center; }
     h2 { margin: 0 0 12px 0; font-size: 1.05rem; color: #ccc; }
 
@@ -73,6 +66,11 @@
     .alert-title { font-size: 1.15rem; font-weight: 800; letter-spacing: 0.4px; }
     .alert-desc { font-size: 0.88rem; margin-top: 4px; opacity: 0.9; }
 
+    .alert-banner.reposo {
+      border-color: #475569;
+      background-color: #1e293b;
+      color: #cbd5e1;
+    }
     .alert-banner.media {
       border-color: #f59e0b;
       background-color: #332205;
@@ -89,15 +87,28 @@
       to   { box-shadow: 0 0 22px rgba(239, 68, 68, 0.95); }
     }
 
+    /* --- CONTROL PRINCIPAL DEL SISTEMA --- */
+    .btn-sistema {
+      width: 100%;
+      padding: 14px;
+      font-size: 0.98rem;
+      border-radius: 12px;
+      background-color: #334155;
+      border: 1px solid #475569;
+    }
+    .btn-sistema.en-reposo {
+      background-color: #16a34a;
+      border-color: #22c55e;
+    }
+
     /* --- TARJETAS DE ACTUADORES --- */
     .grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 12px;
     }
-    @media (max-width: 380px) {
-      .grid { grid-template-columns: 1fr; }
-    }
+    @media (max-width: 380px) { .grid { grid-template-columns: 1fr; } }
+
     .card {
       background-color: #1e1e1e;
       border: 2px solid #333;
@@ -165,13 +176,8 @@
     .alerta-cam.ok   { display: block; background-color: #132a13; border: 1px solid #2ea043; color: #7ae582; }
     .alerta-cam.err  { display: block; background-color: #3a1216; border: 1px solid #e63946; color: #ff8fa3; }
 
-    /* --- BOTONES TÁCTILES --- */
-    .botones {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-top: 10px;
-    }
+    /* --- BOTONES --- */
+    .botones { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
     button {
       border: none;
       border-radius: 10px;
@@ -191,6 +197,8 @@
     .btn-refresh { background-color: #1f6feb; }
     .btn-notif   { background-color: #4f46e5; padding: 8px 14px; min-height: 36px; font-size: 0.82rem; flex: 0 1 auto; border-radius: 999px; }
     .btn-notif.activo { background-color: #15803d; }
+    .btn-luz     { background-color: #d97706; width: 100%; margin-top: 4px; min-height: 42px; font-size: 0.85rem; }
+    .btn-luz.apagar { background-color: #52525b; }
     .btn-buzzer  { background-color: #dc2626; width: 100%; margin-top: 4px; min-height: 42px; font-size: 0.85rem; }
     .btn-buzzer.apagar { background-color: #52525b; }
     .btn-clear   { background-color: #333; padding: 6px 12px; min-height: 32px; font-size: 0.78rem; flex: 0 0 auto; }
@@ -198,12 +206,7 @@
     .meta { font-size: 0.78rem; color: #888; text-align: center; }
 
     /* --- CONSOLA REMOTA --- */
-    .log-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 10px;
-    }
+    .log-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
     .log-header h2 { margin: 0; text-align: left; }
     #consola {
       background-color: #0b0b0b;
@@ -245,12 +248,20 @@
       <div id="descAlerta" class="alert-desc">Sin movimiento detectado en los sensores PIR.</div>
     </div>
 
+    <!-- BOTÓN GENERAL DEL SISTEMA -->
+    <button id="btnSistema" class="btn-sistema" onclick="alternarSistema()">
+      Poner sistema en REPOSO
+    </button>
+
     <!-- ACTUADORES -->
     <div class="grid">
       <div id="cardLuz" class="card">
         <div class="indicador"></div>
         <div class="titulo">Foco 220V (Relé)</div>
         <div id="txtLuz" class="estado">APAGADO</div>
+        <button id="btnLuz" class="btn-luz" onclick="alternarLuzManual()">
+          Encender Foco
+        </button>
       </div>
 
       <div id="cardBuzzer" class="card">
@@ -295,10 +306,14 @@
     const URL_FOTO        = BASE_URL + "/estado/ultimaFoto.json";
     const URL_ORDEN_FOTO  = BASE_URL + "/controles/tomarFoto.json";
     const URL_CMD_BUZZER  = BASE_URL + "/controles/buzzer.json";
+    const URL_CMD_SISTEMA = BASE_URL + "/controles/sistemaActivo.json";
+    const URL_CMD_LUZ     = BASE_URL + "/controles/luzManual.json";
 
     const TIMEOUT_FOTO_MS = 15000;
 
     let ultimaImagenRecibida = "";
+    let sistemaActivo        = true;
+    let luzManual            = false;
     let luzPrevia            = null;
     let buzzerPrevio         = null;
     let pirsPrevio           = 0;
@@ -313,7 +328,6 @@
     let fotoAlSolicitar      = "";
     let timeoutFotoId        = null;
 
-    // --- CONSOLA Y UTILIDADES ---
     function log(mensaje, tipo = "info") {
       const consola = document.getElementById("consola");
       const hora = new Date().toLocaleTimeString();
@@ -352,14 +366,12 @@
       }
     }
 
-    // --- NOTIFICACIONES, SONIDO Y VIBRACIÓN ---
     async function activarNotificaciones() {
       alertasActivas = true;
       const btn = document.getElementById("btnNotif");
       btn.textContent = "Alertas activas";
       btn.classList.add("activo");
 
-      // Desbloquear audio en navegadores móviles tras toque del usuario
       if (!audioCtx) {
         const AudioContextClass = window.AudioContext || window.webkitAudioContext;
         if (AudioContextClass) audioCtx = new AudioContextClass();
@@ -367,11 +379,9 @@
       if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
 
       if ("Notification" in window && Notification.permission === "default") {
-        try {
-          await Notification.requestPermission();
-        } catch (e) {}
+        try { await Notification.requestPermission(); } catch (e) {}
       }
-      log("Alertas de sonido/vibración activadas en este dispositivo.", "ok");
+      log("Alertas de sonido/vibración activadas.", "ok");
     }
 
     function emitirSonido(esIntruso) {
@@ -390,8 +400,7 @@
     }
 
     function dispararNotificacion(nivel) {
-      if (!alertasActivas) return;
-
+      if (!alertasActivas || !sistemaActivo) return;
       const esIntruso = (nivel >= 2);
       const titulo = esIntruso ? "¡ALERTA DE INTRUSO!" : "Alerta Media de Movimiento";
       const cuerpo = esIntruso
@@ -399,18 +408,14 @@
         : "Se detectó movimiento en un sensor PIR.";
 
       emitirSonido(esIntruso);
-      if (navigator.vibrate) {
-        navigator.vibrate(esIntruso ? [300, 100, 300, 100, 400] : [200]);
-      }
+      if (navigator.vibrate) navigator.vibrate(esIntruso ? [300, 100, 300, 100, 400] : [200]);
 
       if ("Notification" in window && Notification.permission === "granted") {
-        try {
-          new Notification(titulo, { body: cuerpo });
-        } catch (e) {}
+        try { new Notification(titulo, { body: cuerpo }); } catch (e) {}
       }
     }
 
-    // --- 1. ACTUALIZAR ESTADO DE SENSORES Y ACTUADORES ---
+    // --- 1. ACTUALIZAR ESTADO ---
     async function actualizarActuadores() {
       try {
         const resp = await fetch(URL_ACTUADORES, { cache: "no-store" });
@@ -420,16 +425,33 @@
         actualizarEstadoConexion(true);
         if (!data) return;
 
-        const pirs = Number(data.pirsActivos || 0);
+        sistemaActivo    = (data.sistemaActivo !== false);
+        luzManual        = !!data.luzManual;
         buzzerHabilitado = !!data.buzzerHabilitado;
         buzzerEncendido  = !!data.buzzer;
+        const pirs       = Number(data.pirsActivos || 0);
 
-        // Actualizar Banner de Nivel de Alerta
+        // Botón Sistema Armado / Reposo
+        const btnSis = document.getElementById("btnSistema");
+        btnSis.disabled = false;
+        if (sistemaActivo) {
+          btnSis.className = "btn-sistema";
+          btnSis.textContent = "Poner sistema en REPOSO";
+        } else {
+          btnSis.className = "btn-sistema en-reposo";
+          btnSis.textContent = "ACTIVAR (Armar) sistema";
+        }
+
+        // Banner de Nivel de Alerta
         const banner = document.getElementById("bannerAlerta");
         const titA   = document.getElementById("tituloAlerta");
         const descA  = document.getElementById("descAlerta");
 
-        if (pirs >= 2) {
+        if (!sistemaActivo) {
+          banner.className = "alert-banner reposo";
+          titA.textContent = "SISTEMA EN REPOSO";
+          descA.textContent = "Sensores PIR y cámara desactivados. Foco manual disponible.";
+        } else if (pirs >= 2) {
           banner.className = "alert-banner intruso";
           titA.textContent = "¡ALERTA DE INTRUSO!";
           descA.textContent = "Ambos sensores PIR activos. Revisa la cámara de inmediato.";
@@ -443,22 +465,33 @@
           descA.textContent = "Sin movimiento detectado en los sensores PIR.";
         }
 
-        // Notificar solo cuando sube el nivel de alerta
-        if (pirs > pirsPrevio) {
-          log(pirs >= 2 ? "¡ALERTA INTRUSO! 2 sensores PIR activos." : "Alerta Media: 1 sensor PIR activo.", pirs >= 2 ? "err" : "warn");
+        if (sistemaActivo && pirs > pirsPrevio) {
+          log(pirs >= 2 ? "¡ALERTA INTRUSO! 2 PIR activos." : "Alerta Media: 1 PIR activo.", pirs >= 2 ? "err" : "warn");
           dispararNotificacion(pirs);
         }
-        pirsPrevio = pirs;
+        pirsPrevio = sistemaActivo ? pirs : 0;
 
-        // Tarjeta Foco 220V
+        // Tarjeta y botón de Foco 220V (siempre activo)
         if (luzPrevia !== null && data.luz !== luzPrevia) {
           log("Foco 220V: " + (data.luz ? "ENCENDIDO" : "APAGADO"), data.luz ? "warn" : "info");
         }
         luzPrevia = data.luz;
         document.getElementById("cardLuz").classList.toggle("luz-on", !!data.luz);
-        document.getElementById("txtLuz").textContent = data.luz ? "ENCENDIDO" : "APAGADO";
+        document.getElementById("txtLuz").textContent = data.luz
+          ? (luzManual ? "ENCENDIDO (MANUAL)" : "ENCENDIDO (AUTO)")
+          : "APAGADO";
 
-        // Tarjeta y Botón del Buzzer
+        const btnLuz = document.getElementById("btnLuz");
+        btnLuz.disabled = false;
+        if (luzManual) {
+          btnLuz.className = "btn-luz apagar";
+          btnLuz.textContent = "Apagar Foco";
+        } else {
+          btnLuz.className = "btn-luz";
+          btnLuz.textContent = "Encender Foco";
+        }
+
+        // Tarjeta y botón de Buzzer
         if (buzzerPrevio !== null && buzzerEncendido !== buzzerPrevio) {
           log("Buzzer: " + (buzzerEncendido ? "SONANDO" : "APAGADO"), buzzerEncendido ? "err" : "info");
         }
@@ -469,7 +502,12 @@
         const btnBuz  = document.getElementById("btnBuzzer");
 
         cardBuz.classList.toggle("buzzer-on", buzzerEncendido);
-        if (!buzzerHabilitado) {
+        if (!sistemaActivo) {
+          txtBuz.textContent = "EN REPOSO";
+          btnBuz.disabled = true;
+          btnBuz.className = "btn-buzzer";
+          btnBuz.textContent = "Sistema en reposo";
+        } else if (!buzzerHabilitado) {
           txtBuz.textContent = "BLOQUEADO";
           btnBuz.disabled = true;
           btnBuz.className = "btn-buzzer";
@@ -487,6 +525,13 @@
           }
         }
 
+        // Botón Cámara (bloqueado en reposo)
+        const btnFoto = document.getElementById("btnTomarFoto");
+        if (!esperandoFoto) {
+          btnFoto.disabled = !sistemaActivo;
+          btnFoto.textContent = sistemaActivo ? "Tomar foto ahora" : "Cámara en reposo";
+        }
+
         document.getElementById("metaActuadores").textContent =
           "Última lectura: " + new Date().toLocaleTimeString();
       } catch (err) {
@@ -494,14 +539,51 @@
       }
     }
 
-    // --- 2. CONTROL REMOTO DEL BUZZER ---
+    // --- 2. CONTROLES REMOTOS ---
+    async function alternarSistema() {
+      const nuevoEstado = !sistemaActivo;
+      const btn = document.getElementById("btnSistema");
+      btn.disabled = true;
+      btn.textContent = "Enviando...";
+      try {
+        const resp = await fetch(URL_CMD_SISTEMA, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: nuevoEstado ? "true" : "false"
+        });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        log("Orden enviada: " + (nuevoEstado ? "ACTIVAR SISTEMA" : "PONER EN REPOSO"), "warn");
+      } catch (err) {
+        log("Error al cambiar modo del sistema: " + err.message, "err");
+        btn.disabled = false;
+      }
+    }
+
+    async function alternarLuzManual() {
+      const nuevoEstado = !luzManual;
+      const btn = document.getElementById("btnLuz");
+      btn.disabled = true;
+      btn.textContent = "Enviando...";
+      try {
+        const resp = await fetch(URL_CMD_LUZ, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: nuevoEstado ? "true" : "false"
+        });
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        log("Orden Foco Manual: " + (nuevoEstado ? "ENCENDER" : "APAGAR"), "warn");
+      } catch (err) {
+        log("Error al controlar foco: " + err.message, "err");
+        btn.disabled = false;
+      }
+    }
+
     async function alternarBuzzer() {
-      if (!buzzerHabilitado) return;
+      if (!sistemaActivo || !buzzerHabilitado) return;
       const nuevoEstado = !buzzerEncendido;
       const btn = document.getElementById("btnBuzzer");
       btn.disabled = true;
       btn.textContent = "Enviando...";
-
       try {
         const resp = await fetch(URL_CMD_BUZZER, {
           method: "PUT",
@@ -509,14 +591,14 @@
           body: nuevoEstado ? "true" : "false"
         });
         if (!resp.ok) throw new Error("HTTP " + resp.status);
-        log("Orden enviada al buzzer: " + (nuevoEstado ? "ENCENDER" : "APAGAR"), "warn");
+        log("Orden Buzzer: " + (nuevoEstado ? "ENCENDER" : "APAGAR"), "warn");
       } catch (err) {
         log("Error al enviar orden al buzzer: " + err.message, "err");
         btn.disabled = false;
       }
     }
 
-    // --- 3. CARGAR Y SOLICITAR FOTO ---
+    // --- 3. CÁMARA ---
     async function cargarFoto(forzarAviso = false) {
       try {
         const resp = await fetch(URL_FOTO, { cache: "no-store" });
@@ -537,11 +619,11 @@
             if (esperandoFoto && data !== fotoAlSolicitar) {
               clearTimeout(timeoutFotoId);
               esperandoFoto = false;
-              document.getElementById("btnTomarFoto").disabled = false;
+              document.getElementById("btnTomarFoto").disabled = !sistemaActivo;
               mostrarAlertaCam("Foto recibida correctamente.", "ok");
               log("Nueva foto recibida desde ESP32-CAM.", "ok");
             } else if (esImagenNueva && !forzarAviso) {
-              log("Nueva foto detectada en Firebase (disparo PIR Bajo).", "ok");
+              log("Nueva foto detectada en Firebase.", "ok");
             }
           }
         } else if (forzarAviso) {
@@ -553,6 +635,7 @@
     }
 
     async function pedirFoto() {
+      if (!sistemaActivo) return;
       const btn = document.getElementById("btnTomarFoto");
       btn.disabled = true;
       esperandoFoto = true;
@@ -579,13 +662,13 @@
       timeoutFotoId = setTimeout(async () => {
         if (!esperandoFoto) return;
         esperandoFoto = false;
-        btn.disabled = false;
+        btn.disabled = !sistemaActivo;
 
         try {
           const check = await fetch(URL_ORDEN_FOTO, { cache: "no-store" });
           const ordenPendiente = await check.json();
           const msg = ordenPendiente === true
-            ? "Timeout 15s: La ESP32-CAM no leyó la orden (sin Wi-Fi o apagada)."
+            ? "Timeout 15s: La ESP32-CAM no leyó la orden (sin Wi-Fi, apagada o en reposo)."
             : "Timeout 15s: La ESP32-CAM leyó la orden, pero falló al subir la foto.";
           mostrarAlertaCam(msg, "err");
           log(msg, "err");
@@ -595,7 +678,6 @@
       }, TIMEOUT_FOTO_MS);
     }
 
-    // --- ARRANQUE ---
     log("Panel móvil iniciado.", "info");
     actualizarActuadores();
     cargarFoto(true);
